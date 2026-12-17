@@ -4,7 +4,7 @@ import { verifyToken, TokenError, HYBRID_POLICY, type AuthorizationClaims, type 
 export interface TactveilServerOptions {
   /** sk_test_... or sk_live_... — never ship this to a browser */
   secretKey: string;
-  /** Tactveil API origin, e.g. https://api.tactveil.com or http://localhost:3000 */
+  /** Tactveil API origin, e.g. https://tactveil.com or http://localhost:3000 */
   baseUrl?: string;
   timeoutMs?: number;
   /** Algorithms an authorization must carry. Default: Ed25519 + ML-DSA-65 (hybrid). */
@@ -62,7 +62,7 @@ export class TactveilServer {
     if (!/^sk_(test|live)_[A-Za-z0-9_-]{20,}$/.test(opts.secretKey ?? "")) {
       throw new TypeError("TactveilServer: secretKey must be an sk_test_ or sk_live_ key");
     }
-    this.baseUrl = (opts.baseUrl ?? "https://api.tactveil.com").replace(/\/$/, "");
+    this.baseUrl = (opts.baseUrl ?? "https://tactveil.com").replace(/\/$/, "");
     this.timeoutMs = opts.timeoutMs ?? 10_000;
     this.requiredAlgs = opts.requiredAlgs ?? HYBRID_POLICY;
   }
