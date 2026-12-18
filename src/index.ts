@@ -14,4 +14,4 @@ export {
   type Signer,
   type TokenHeader,
 } from "./token.ts";
-export { TactveilServer, TactveilApiError, type TactveilServerOptions, type SessionResult } from "./client.ts";
+export { TactveilServer, TactveilApiError, type TactveilServerOptions, type SessionResult, type SolanaAttestation, type PrivateProofInput, type PrivateVerifyResult } from "./client.ts";

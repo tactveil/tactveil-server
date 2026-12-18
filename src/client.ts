@@ -28,7 +28,7 @@ export interface SessionResult {
   subject: string;
   session: { token: string; expiresAt: string };
   credential: { id: string; alg: number; userVerified: boolean };
-  device: { risk: "low" | "elevated" | "unknown"; reason: string } | null;
+  device: { risk: "low" | "elevated"; reason: string; confidence: number } | null;
 }
 
 export interface PrivateProofInput {
@@ -44,6 +44,19 @@ export interface PrivateVerifyResult {
   nullifier: string;
   rootVersion: number;
   scope: string;
+}
+
+/** JSON returned by POST /solana/attest. Key, signature and message are hex. */
+export interface SolanaAttestation {
+  programId: string;
+  cluster: "localnet" | "devnet" | "mainnet-beta";
+  clusterTag: 0 | 1 | 2;
+  actionDigest: string;
+  nonce: string;
+  expiresAt: number;
+  issuerPublicKey: string;
+  signature: string;
+  message: string;
 }
 
 const KEY_CACHE_MS = 5 * 60_000;
@@ -88,6 +101,7 @@ export class TactveilServer {
         json?.requestId,
       );
     }
+    if (json.data == null) throw new TactveilApiError(res.status, "invalid_response", "missing API response data", json?.requestId);
     return json.data as T;
   }
 
@@ -165,6 +179,17 @@ export class TactveilServer {
       await this.call("POST", "/api/v1/authorizations/consume", { token, action: expected.action, payload: expected.payload });
     }
     return claims;
+  }
+
+  /** Verify the approval locally. Only the attestation endpoint consumes it. */
+  async attestSolana(
+    token: string,
+    expected: { subject: string; action: string; payload: JsonValue; authority: string; recipient: string },
+  ): Promise<SolanaAttestation> {
+    const { subject, action, payload, authority, recipient } = expected;
+    if (!subject) throw new TypeError("a signed-in subject is required");
+    await this.verifyAuthorization(token, { subject, action, payload, consume: false });
+    return this.call("POST", "/api/v1/solana/attest", { token, action, payload, authority, recipient });
   }
 
   /** Revoke a user's private credentials (all, or one commitment). Publishes a revocation root. */

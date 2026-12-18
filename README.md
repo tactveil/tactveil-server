@@ -8,13 +8,18 @@ Part of [Tactveil](https://tactveil.com). Developed in the [tactveil/tactveil](h
 
 ## Install
 
-Not on npm yet. Install from GitHub:
+Until the npm release, use Node.js 26 and pnpm 11 to build a JavaScript package with declarations from the monorepo.
 
 ```bash
-npm install github:tactveil/tactveil-server
+git clone https://github.com/tactveil/tactveil.git
+cd tactveil
+pnpm install --frozen-lockfile
+pnpm --filter @tactveil/server build
+cd packages/server
+pnpm pack
 ```
 
-The package ships TypeScript source; Node.js 24.7+ runs it directly, and bundlers compile it.
+In your application, run `npm install /path/to/tactveil-server-0.1.0.tgz`. The workspace uses TypeScript source directly. The tarball uses compiled JavaScript.
 
 ## Usage
 
@@ -23,8 +28,18 @@ import { TactveilServer } from "@tactveil/server";
 
 const server = new TactveilServer({ secretKey: process.env.TACTVEIL_SECRET_KEY });
 const { subject, session } = await server.exchangeCode(code);
-await server.verifyAuthorization(authorization, { action: "withdraw", payload }); // both signatures, payload, single use
+await server.verifyAuthorization(authorization, { subject, action: "withdraw", payload }); // both signatures, payload, single use
 ```
+
+For a Solana approval, use the following call **instead of** consuming the same approval with `verifyAuthorization`. Derive the subject from your authenticated session, and the recipient and authority from the intended transaction. Include the destination in the approved payload.
+
+```ts
+const attestation = await server.attestSolana(authorization, {
+  subject, action: "withdraw", payload, authority, recipient,
+});
+```
+
+Local verification checks the subject and action. The attestation endpoint consumes the approval once. Pass the result to `buildAttestationInstructions` from `@tactveil/solana`.
 
 Verification uses OpenSSL through `node:crypto` (ML-DSA needs Node.js 24.7 or later). Tests cross-check every signature against the independent `@noble/post-quantum` implementation.
 
