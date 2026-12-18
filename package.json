@@ -1,6 +1,6 @@
 {
   "name": "@tactveil/server",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Tactveil server SDK: session exchange, hybrid (Ed25519 + ML-DSA-65) authorization verification, private proof verification.",
   "license": "Apache-2.0",
   "type": "module",
@@ -22,6 +22,7 @@
     "dist"
   ],
   "scripts": {
+    "prepack": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && npm run build",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

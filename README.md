@@ -14,12 +14,11 @@ Until the npm release, use Node.js 26 and pnpm 11 to build a JavaScript package 
 git clone https://github.com/tactveil/tactveil.git
 cd tactveil
 pnpm install --frozen-lockfile
-pnpm --filter @tactveil/server build
 cd packages/server
 pnpm pack
 ```
 
-In your application, run `npm install /path/to/tactveil-server-0.1.0.tgz`. The workspace uses TypeScript source directly. The tarball uses compiled JavaScript.
+In your application, run `npm install /path/to/tactveil-server-0.2.0.tgz`. Packing rebuilds the generated `dist` directory from source. The tarball exports JavaScript and TypeScript declarations.
 
 ## Usage
 
