@@ -27,3 +27,50 @@ it("requires a session subject before requesting an attestation", async () => {
   await expect(client.attestSolana("token", { subject: "", action: "pay", payload: {}, authority: "", recipient: "" })).rejects.toThrow(/subject/);
   expect(request).not.toHaveBeenCalled();
 });
+
+it("shares concurrent key requests without exposing mutable cache entries", async () => {
+  const keys = [{ kid: "one", alg: "Ed25519", status: "active", spki: "example" }];
+  const request = vi.fn(async () => Response.json({ data: { keys } }));
+  vi.stubGlobal("fetch", request);
+  const client = new TactveilServer({ secretKey: "sk_test_" + "x".repeat(24) });
+  const [first, second] = await Promise.all([client.publicKeys(), client.publicKeys()]);
+  first[0].status = "revoked";
+  expect(second).toEqual(keys);
+  second.pop();
+  expect(await client.publicKeys()).toEqual(keys);
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("retries failed metadata requests and keeps the original project credentials", async () => {
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json({ data: {} }))
+    .mockResolvedValueOnce(Response.json({ data: { id: "prj_1" } }))
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce(Response.json({ data: { keys: [] } }));
+  vi.stubGlobal("fetch", request);
+  const secretKey = "sk_test_" + "x".repeat(24);
+  const options = { secretKey };
+  const client = new TactveilServer(options);
+  options.secretKey = "changed";
+  await expect(client.project()).rejects.toMatchObject({ code: "invalid_response" });
+  expect(await Promise.all([client.project(), client.project()])).toEqual(["prj_1", "prj_1"]);
+  expect(request.mock.calls[1][1].headers.authorization).toBe("Bearer " + secretKey);
+  await expect(client.publicKeys()).rejects.toThrow("offline");
+  expect(await client.publicKeys()).toEqual([]);
+  expect(request).toHaveBeenCalledTimes(4);
+});
+
+it("refreshes the key cache after five minutes", async () => {
+  vi.useFakeTimers();
+  try {
+    const request = vi.fn(async () => Response.json({ data: { keys: [] } }));
+    vi.stubGlobal("fetch", request);
+    const client = new TactveilServer({ secretKey: "sk_test_" + "x".repeat(24) });
+    await client.publicKeys();
+    vi.advanceTimersByTime(300_000);
+    await client.publicKeys();
+    expect(request).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});

@@ -66,18 +66,19 @@ export class TactveilServer {
   private readonly timeoutMs: number;
   private readonly requiredAlgs: readonly SignatureAlg[];
   private keys: { at: number; entries: PublicKeyEntry[] } | null = null;
-  private projectId: string | null = null;
+  private pendingKeys: Promise<PublicKeyEntry[]> | null = null;
+  private projectId: Promise<string> | null = null;
 
-  private readonly opts: TactveilServerOptions;
+  private readonly secretKey: string;
 
   constructor(opts: TactveilServerOptions) {
-    this.opts = opts;
+    this.secretKey = opts.secretKey;
     if (!/^sk_(test|live)_[A-Za-z0-9_-]{20,}$/.test(opts.secretKey ?? "")) {
       throw new TypeError("TactveilServer: secretKey must be an sk_test_ or sk_live_ key");
     }
     this.baseUrl = (opts.baseUrl ?? "https://tactveil.com").replace(/\/$/, "");
     this.timeoutMs = opts.timeoutMs ?? 10_000;
-    this.requiredAlgs = opts.requiredAlgs ?? HYBRID_POLICY;
+    this.requiredAlgs = [...(opts.requiredAlgs ?? HYBRID_POLICY)];
   }
 
   private async call<T>(method: string, path: string, body?: unknown, auth = true): Promise<T> {
@@ -85,7 +86,7 @@ export class TactveilServer {
       method,
       headers: {
         "content-type": "application/json",
-        ...(auth ? { authorization: `Bearer ${this.opts.secretKey}` } : {}),
+        ...(auth ? { authorization: `Bearer ${this.secretKey}` } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(this.timeoutMs),
@@ -132,15 +133,33 @@ export class TactveilServer {
     return this.call("POST", "/api/v1/enrollment-tokens", { subject });
   }
 
-  async publicKeys(): Promise<PublicKeyEntry[]> {
-    if (this.keys && Date.now() - this.keys.at < KEY_CACHE_MS) return this.keys.entries;
-    const data = await this.call<{ keys: PublicKeyEntry[] }>("GET", "/api/v1/keys", undefined, false);
-    this.keys = { at: Date.now(), entries: data.keys };
-    return data.keys;
+  private async loadKeys(): Promise<PublicKeyEntry[]> {
+    const { keys } = await this.call<{ keys: PublicKeyEntry[] }>("GET", "/api/v1/keys", undefined, false);
+    if (!Array.isArray(keys)) throw new TactveilApiError(200, "invalid_response", "missing issuer keys");
+    this.keys = { at: Date.now(), entries: keys };
+    return keys;
   }
 
-  async project(): Promise<string> {
-    if (!this.projectId) this.projectId = (await this.call<{ id: string }>("GET", "/api/v1/project")).id;
+  /** Concurrent requests share a fetch, but each caller gets its own copy. */
+  async publicKeys(): Promise<PublicKeyEntry[]> {
+    const cached = this.keys;
+    if (cached && Date.now() - cached.at < KEY_CACHE_MS) {
+      return cached.entries.map(key => ({ ...key }));
+    }
+    this.pendingKeys ??= this.loadKeys().finally(() => { this.pendingKeys = null; });
+    return (await this.pendingKeys).map(key => ({ ...key }));
+  }
+
+  project(): Promise<string> {
+    this.projectId ??= this.call<{ id: string }>("GET", "/api/v1/project")
+      .then(({ id }) => {
+        if (!id || typeof id !== "string") throw new TactveilApiError(200, "invalid_response", "missing project ID");
+        return id;
+      })
+      .catch(error => {
+        this.projectId = null;
+        throw error;
+      });
     return this.projectId;
   }
 
