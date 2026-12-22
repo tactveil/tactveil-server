@@ -44,6 +44,10 @@ Verification uses OpenSSL through `node:crypto` (ML-DSA needs Node.js 24.7 or la
 
 Docs: [tactveil.com/docs](https://tactveil.com/docs). Verify our live signing keys: [tactveil.com/verify](https://tactveil.com/verify).
 
+## Request failures
+
+A timeout can occur after the service accepted a request. The SDK sends each request once. Check the outcome before repeating a one-time operation. Inspect `code` for `timeout`, `network_error` or `invalid_response`. For HTTP failures, use `status` and the available `requestId` to correlate logs. Transport errors have status `0`.
+
 ## Development
 
 ```bash

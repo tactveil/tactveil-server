@@ -55,7 +55,7 @@ it("retries failed metadata requests and keeps the original project credentials"
   await expect(client.project()).rejects.toMatchObject({ code: "invalid_response" });
   expect(await Promise.all([client.project(), client.project()])).toEqual(["prj_1", "prj_1"]);
   expect(request.mock.calls[1][1].headers.authorization).toBe("Bearer " + secretKey);
-  await expect(client.publicKeys()).rejects.toThrow("offline");
+  await expect(client.publicKeys()).rejects.toMatchObject({ code: "network_error", status: 0 });
   expect(await client.publicKeys()).toEqual([]);
   expect(request).toHaveBeenCalledTimes(4);
 });
@@ -73,4 +73,25 @@ it("refreshes the key cache after five minutes", async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+it.each([
+  [200, "invalid_response"],
+  [503, "http_error"],
+] as const)("preserves the request ID for non-JSON HTTP %i responses", async (status, code) => {
+  vi.stubGlobal("fetch", async () => new Response("<html>unexpected</html>", {
+    status, headers: { "x-request-id": "req_edge" },
+  }));
+  await expect(new TactveilServer({ secretKey: "sk_test_" + "x".repeat(24) }).exchangeCode("once")).rejects.toMatchObject({ code, status, requestId: "req_edge" });
+});
+
+it("reports a timeout while reading the response without retrying", async () => {
+  const request = vi.fn(async () => {
+    const response = new Response();
+    vi.spyOn(response, "text").mockRejectedValue(new DOMException("late", "TimeoutError"));
+    return response;
+  });
+  vi.stubGlobal("fetch", request);
+  await expect(new TactveilServer({ secretKey: "sk_test_" + "x".repeat(24) }).exchangeCode("once")).rejects.toMatchObject({ code: "timeout" });
+  expect(request).toHaveBeenCalledTimes(1);
 });

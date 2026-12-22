@@ -82,28 +82,44 @@ export class TactveilServer {
   }
 
   private async call<T>(method: string, path: string, body?: unknown, auth = true): Promise<T> {
-    const res = await fetch(this.baseUrl + path, {
-      method,
-      headers: {
-        "content-type": "application/json",
-        ...(auth ? { authorization: `Bearer ${this.secretKey}` } : {}),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(this.timeoutMs),
-    });
-    const json = (await res.json().catch(() => null)) as
-      | { data?: T; error?: { code: string; message: string }; requestId?: string }
-      | null;
-    if (!res.ok || !json || json.error) {
-      throw new TactveilApiError(
-        res.status,
-        json?.error?.code ?? "http_error",
-        json?.error?.message ?? `HTTP ${res.status}`,
-        json?.requestId,
-      );
+    const signal = AbortSignal.timeout(this.timeoutMs);
+    const payload = body === undefined ? undefined : JSON.stringify(body);
+    let res: Response;
+    let text: string;
+    try {
+      res = await fetch(this.baseUrl + path, {
+        method,
+        headers: {
+          "content-type": "application/json",
+          ...(auth ? { authorization: `Bearer ${this.secretKey}` } : {}),
+        },
+        body: payload,
+        signal,
+      });
+      text = await res.text();
+    } catch (error) {
+      const timedOut = signal.aborted || (error instanceof Error && error.name === "TimeoutError");
+      const code = timedOut ? "timeout" : "network_error";
+      const message = timedOut ? "Tactveil request timed out" : "could not reach Tactveil";
+      throw new TactveilApiError(0, code, message);
     }
-    if (json.data == null) throw new TactveilApiError(res.status, "invalid_response", "missing API response data", json?.requestId);
-    return json.data as T;
+
+    let json: { data?: T; error?: { code?: string; message?: string }; requestId?: string } | null;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      json = null;
+    }
+    const requestId = json?.requestId ?? res.headers.get("x-request-id") ?? undefined;
+    if (!res.ok || json?.error) {
+      const code = json?.error?.code ?? "http_error";
+      const message = json?.error?.message ?? `HTTP ${res.status}`;
+      throw new TactveilApiError(res.status, code, message, requestId);
+    }
+    if (json?.data == null) {
+      throw new TactveilApiError(res.status, "invalid_response", "missing API response data", requestId);
+    }
+    return json.data;
   }
 
   /** Exchange the one-time code returned to the browser by signIn()/signUp() for a session. */
