@@ -46,7 +46,7 @@ Docs: [tactveil.com/docs](https://tactveil.com/docs). Verify our live signing ke
 
 ## Request failures
 
-A timeout can occur after the service accepted a request. The SDK sends each request once. Check the outcome before repeating a one-time operation. Inspect `code` for `timeout`, `network_error` or `invalid_response`. For HTTP failures, use `status` and the available `requestId` to correlate logs. Transport errors have status `0`.
+A timeout can occur after the service accepted a request. The SDK sends each request once. Check the outcome before repeating a one-time operation. Inspect `code` for `timeout`, `network_error` or `invalid_response`. Use `requestId` to correlate logs. If a response body is interrupted after the headers arrive, the SDK keeps the ID from `X-Request-ID` when available. Transport errors have status `0`.
 
 ## Development
 

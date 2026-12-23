@@ -85,13 +85,16 @@ it.each([
   await expect(new TactveilServer({ secretKey: "sk_test_" + "x".repeat(24) }).exchangeCode("once")).rejects.toMatchObject({ code, status, requestId: "req_edge" });
 });
 
-it("reports a timeout while reading the response without retrying", async () => {
+it.each([
+  ["TimeoutError", "timeout"],
+  ["TypeError", "network_error"],
+])("retains the request ID after a body read fails with %s without retrying", async (name, code) => {
   const request = vi.fn(async () => {
-    const response = new Response();
-    vi.spyOn(response, "text").mockRejectedValue(new DOMException("late", "TimeoutError"));
+    const response = new Response(null, { headers: { "x-request-id": "req_interrupted" } });
+    vi.spyOn(response, "text").mockRejectedValue(new DOMException("interrupted", name));
     return response;
   });
   vi.stubGlobal("fetch", request);
-  await expect(new TactveilServer({ secretKey: "sk_test_" + "x".repeat(24) }).exchangeCode("once")).rejects.toMatchObject({ code: "timeout" });
+  await expect(new TactveilServer({ secretKey: "sk_test_" + "x".repeat(24) }).exchangeCode("once")).rejects.toMatchObject({ code, requestId: "req_interrupted" });
   expect(request).toHaveBeenCalledTimes(1);
 });
